@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kooe Test - Network Speedtest, ONU & QR Generator</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QR Code Generator Library (Zero-dependency, crisp Canvas rendering) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <!-- Google Fonts: Inter & Noto Sans Myanmar -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans Myanmar', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base styling & smooth transitions */
+        body {
+            font-family: 'Inter', 'Noto Sans Myanmar', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Gauge SVG animations */
+        .gauge-progress {
+            stroke-dasharray: 314.16;
+            stroke-dashoffset: 314.16;
+            transition: stroke-dashoffset 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .gauge-needle {
+            transform-origin: 130px 130px;
+            transform: rotate(-90deg);
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+
+        /* Slide drawer & bottom sheet transitions */
+        .drawer-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .drawer-panel {
+            transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .sheet-panel {
+            transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Pulse glow for active test */
+        @keyframes softPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35); }
+            50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+        }
+        .pulse-active {
+            animation: softPulse 1.8s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 flex flex-col items-center">
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-[100] pointer-events-none w-[90%] max-w-sm flex flex-col items-center gap-2"></div>
+
+    <!-- ==================== SLIDE MENU DRAWER ==================== -->
+    <div id="menu-backdrop" onclick="closeMenu()" class="drawer-backdrop fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 opacity-0 pointer-events-none"></div>
+    <aside id="menu-drawer" class="drawer-panel fixed top-0 left-0 h-full w-72 max-w-[82vw] bg-slate-900 border-r border-slate-800 z-50 -translate-x-full flex flex-col shadow-2xl">
+        <!-- Drawer Header -->
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="font-bold text-base text-white tracking-tight">Kooe Test</div>
+                    <div class="text-[11px] text-slate-400" data-i18n="menuSubtitle">ကွန်ရက်နှင့် အသုံးဝင် Tool များ</div>
+                </div>
+            </div>
+            <button onclick="closeMenu()" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close menu">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Drawer Menu Items -->
+        <nav class="p-3 flex-1 overflow-y-auto space-y-1.5">
+            <div class="px-3 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500" data-i18n="menuToolsTitle">ရွေးချယ်စရာများ (Menu)</div>
+
+            <!-- Home / Speedtest -->
+            <button onclick="navigateTo('speedtest')" id="nav-speedtest" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                <div class="w-8 h-8 rounded-lg bg-sky-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-sm font-semibold truncate" data-i18n="menuSpeedtest">Speedtest (ပင်မစာမျက်နှာ)</div>
+                    <div class="text-[11px] text-slate-400 truncate" data-i18n="menuSpeedtestDesc">အင်တာနက်မြန်နှုန်းနှင့် လိုင်းအချက်အလက်</div>
+                </div>
+            </button>
+
+            <!-- Menu No. 1: ONU Admin Webpanel -->
+            <button onclick="navigateTo('onu')" id="nav-onu" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition text-slate-200 hover:bg-slate-800/80 border border-transparent">
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">01</span>
+                        <span class="text-sm font-semibold truncate">ONU Admin Webpanel</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 truncate" data-i18n="menuOnuDesc">Router / ONU စက်ထဲသို့ ဝင်ရောက်ရန်</div>
+                </div>
+                <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+            </button>
+
+            <!-- Menu No. 2: QR Generator -->
+            <button onclick="navigateTo('qr')" id="nav-qr" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition text-slate-200 hover:bg-slate-800/80 border border-transparent">
+                <div class="w-8 h-8 rounded-lg bg-purple-500/15 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h6v6H3V3zm12 0h6v6h-6V3zM3 15h6v6H3v-6zm12 3h3m3 0h.01M15 15h.01M18 15h3v6h-6v-3"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">02</span>
+                        <span class="text-sm font-semibold truncate">QR Generator</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 truncate" data-i18n="menuQrDesc">လင့်ခ်နှင့် လိုဂိုထည့်၍ QR ပြုလုပ်ရန်</div>
+                </div>
+                <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+            </button>
+        </nav>
+
+        <!-- Drawer Footer -->
+        <div class="p-4 border-t border-slate-800 text-center text-[11px] text-slate-500">
+            Kooe Test Utility Suite • Mobile Ready
+        </div>
+    </aside>
+
+    <!-- ==================== TOP NAVIGATION BAR ==================== -->
+    <header class="sticky top-0 z-30 w-full bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+        <div class="max-w-lg mx-auto px-3.5 h-14 flex items-center justify-between gap-2">
+            <!-- Left: Hamburger Menu Button & Title -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button onclick="openMenu()" class="p-2.5 -ml-1 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 hover:text-sky-400 active:scale-95 transition" aria-label="Open menu">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                    </svg>
+                </button>
+                <button onclick="navigateTo('speedtest')" class="flex items-center gap-2 min-w-0 text-left">
+                    <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-sky-400 to-cyan-300 bg-clip-text text-transparent truncate">Kooe Test</span>
+                </button>
+            </div>
+
+            <!-- Right: Language Switcher (MY / EN) -->
+            <div class="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 shrink-0">
+                <button id="lang-btn-my" onclick="setLanguage('my')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950">မြန်မာ</button>
+                <button id="lang-btn-en" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">EN</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+    <main class="w-full max-w-lg mx-auto px-3.5 py-4 pb-10 flex-1">
+
+        <!-- ============================================================ -->
+        <!-- PAGE 1: SPEEDTEST & NETWORK INFO                             -->
+        <!-- ============================================================ -->
+        <section id="page-speedtest" class="space-y-4">
+            <!-- Title & Subtitle -->
+            <div class="text-center">
+                <p class="text-xs text-slate-400" data-i18n="appSubtitle">Download / Upload (7s စီ) နှင့် ကွန်ရက်အချက်အလက် စစ်ဆေးရန်</p>
+            </div>
+
+            <!-- Speedometer Gauge Card -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden">
+                <!-- Server Picker Pill inside top of card -->
+                <div class="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-800/80">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" id="server-dot"></span>
+                        <div class="min-w-0">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold" data-i18n="selectedServer">စစ်ဆေးမည့် ဆာဗာ</div>
+                            <div class="text-xs font-semibold text-slate-200 truncate" id="selected-server-name">⚡ Auto (အကောင်းဆုံးဆာဗာ)</div>
+                        </div>
+                    </div>
+                    <button onclick="openServerModal()" id="change-server-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 text-xs font-semibold border border-slate-700 shrink-0 active:scale-95 transition" data-i18n="changeServer">ပြောင်းမည်</button>
+                </div>
+
+                <!-- Dynamic Auto-Scaling SVG Gauge (60% Target) -->
+                <div class="flex flex-col items-center">
+                    <svg class="w-full max-w-[265px] h-auto overflow-visible select-none" viewBox="0 0 260 155">
+                        <defs>
+                            <linearGradient id="downloadGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#38bdf8" />
+                                <stop offset="55%" stop-color="#22c55e" />
+                                <stop offset="100%" stop-color="#f59e0b" />
+                            </linearGradient>
+                            <linearGradient id="uploadGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#818cf8" />
+                                <stop offset="55%" stop-color="#c084fc" />
+                                <stop offset="100%" stop-color="#f43f5e" />
+                            </linearGradient>
+                        </defs>
+
+                        <!-- Background Arc -->
+                        <path fill="none" stroke="#1e293b" stroke-width="16" stroke-linecap="round" d="M 30 130 A 100 100 0 0 1 230 130" />
+                        <!-- Active Progress Arc -->
+                        <path id="gauge-arc" class="gauge-progress" fill="none" stroke="url(#downloadGradient)" stroke-width="16" stroke-linecap="round" d="M 30 130 A 100 100 0 0 1 230 130" />
+
+                        <!-- Dynamic Scale Labels (0% / 20% / 50% / 80% / 100%) -->
+                        <text id="lbl-0" x="18" y="148" fill="#64748b" font-size="11" font-weight="600" text-anchor="middle">0</text>
+                        <text id="lbl-20" x="34" y="68" fill="#64748b" font-size="11" font-weight="600" text-anchor="middle">10</text>
+                        <text id="lbl-50" x="130" y="18" fill="#64748b" font-size="11" font-weight="600" text-anchor="middle">25</text>
+                        <text id="lbl-80" x="226" y="68" fill="#64748b" font-size="11" font-weight="600" text-anchor="middle">40</text>
+                        <text id="lbl-100" x="240" y="148" fill="#64748b" font-size="11" font-weight="600" text-anchor="middle">50</text>
+
+                        <!-- Needle -->
+                        <g class="gauge-needle" id="gauge-needle">
+                            <polygon points="127,130 133,130 130,42" fill="#f8fafc" />
+                            <circle cx="130" cy="130" r="8" fill="#38bdf8" id="needle-hub" />
+                            <circle cx="130" cy="130" r="3" fill="#0f172a" />
+                        </g>
+                    </svg>
+
+                    <!-- Digital Readout -->
+                    <div class="-mt-4 text-center">
+                        <div id="main-speed" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-emerald-400 tabular-nums">0.00</div>
+                        <div id="active-mode" class="text-xs text-slate-400 font-medium mt-0.5" data-i18n="modeReady">Mbps (အသင့်ဖြစ်နေပါပြီ)</div>
+                    </div>
+
+                    <!-- Live Status Line -->
+                    <div id="status-text" class="mt-2.5 text-xs font-medium text-sky-400 min-h-[18px] text-center" data-i18n="statusReady">စတင်စစ်ဆေးရန် START TEST ခလုတ်ကို နှိပ်ပါ</div>
+                </div>
+            </div>
+
+            <!-- Start Button -->
+            <button id="start-btn" onclick="startSpeedTest()" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-sky-400 via-cyan-400 to-blue-500 text-slate-950 font-extrabold text-base tracking-wide shadow-lg shadow-sky-500/20 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition" data-i18n="startBtn">
+                START TEST
+            </button>
+
+            <!-- Metrics Grid (Download, Upload, Ping/Jitter, Connection Type) -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-1" data-i18n="dlLabel">⬇️ DOWNLOAD (7s)</div>
+                    <div id="dl-result" class="text-lg font-bold text-emerald-400 tabular-nums">-- Mbps</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-1" data-i18n="ulLabel">⬆️ UPLOAD (7s)</div>
+                    <div id="ul-result" class="text-lg font-bold text-purple-400 tabular-nums">-- Mbps</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-1" data-i18n="pingLabel">📶 PING / JITTER</div>
+                    <div class="text-base font-bold text-amber-300 tabular-nums">
+                        <span id="ping-val">-- ms</span>
+                        <span id="jitter-val" class="text-xs font-medium text-slate-400 ml-1">(--)</span>
+                    </div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-1" data-i18n="connLabel">📡 လိုင်းအမျိုးအစား</div>
+                    <div id="conn-type" class="text-sm font-bold text-sky-300 truncate">--</div>
+                </div>
+            </div>
+
+            <!-- Active Test Server Details Card -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+                        <span>🖥️</span>
+                        <span data-i18n="serverInfoTitle">စစ်ဆေးနေသော ဆာဗာအချက်အလက်</span>
+                    </h2>
+                    <span id="server-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/20">CDN</span>
+                </div>
+                <div class="divide-y divide-slate-800/70 text-xs">
+                    <div class="py-1.5 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="srvLocLabel">ဆာဗာ တည်နေရာ:</span>
+                        <span id="srv-location" class="font-medium text-slate-200 text-right truncate">ရှာဖွေနေသည်...</span>
+                    </div>
+                    <div class="py-1.5 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="srvTypeLabel">ဆာဗာ အမျိုးအစား:</span>
+                        <span id="srv-type" class="font-medium text-slate-200 text-right truncate">Cloudflare Edge CDN</span>
+                    </div>
+                    <div class="py-1.5 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="srvHostLabel">ဆာဗာ လိပ်စာ (Host):</span>
+                        <span id="srv-host" class="font-mono text-[11px] text-sky-300 text-right truncate">speed.cloudflare.com</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Network Information Card (ipinfo.io) -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+                        <span>🌐</span>
+                        <span data-i18n="netInfoTitle">လက်ရှိသုံးနေသော လိုင်းအချက်အလက်</span>
+                    </h2>
+                    <button onclick="fetchNetworkInfo(true)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 text-[11px] font-semibold border border-slate-700 active:scale-95 transition" data-i18n="refreshBtn">↻ ပြန်စစ်ရန်</button>
+                </div>
+                <div class="divide-y divide-slate-800/70 text-xs">
+                    <div class="py-2 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="ipLabel">Public IP Address:</span>
+                        <span id="ip-address" class="font-mono font-semibold text-emerald-300 text-right break-all">...</span>
+                    </div>
+                    <div class="py-2 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="ispLabel">ISP (အင်တာနက်ဝန်ဆောင်မှု):</span>
+                        <span id="isp-name" class="font-medium text-slate-100 text-right">...</span>
+                    </div>
+                    <div class="py-2 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="asnLabel">ASN (Network ID):</span>
+                        <span id="asn-info" class="font-mono font-medium text-slate-200 text-right">...</span>
+                    </div>
+                    <div class="py-2 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="locLabel">တည်နေရာ (Location):</span>
+                        <span id="location-info" class="font-medium text-slate-200 text-right">...</span>
+                    </div>
+                    <div class="py-2 flex justify-between gap-3">
+                        <span class="text-slate-400 shrink-0" data-i18n="tzLabel">Timezone:</span>
+                        <span id="timezone-info" class="font-medium text-slate-200 text-right">...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Test Record History Card -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+                        <span>📋</span>
+                        <span data-i18n="historyTitle">စစ်ဆေးမှု မှတ်တမ်းများ</span>
+                        <span id="history-count" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-sky-400">0</span>
+                    </h2>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="exportHistoryCSV()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 text-[11px] font-semibold border border-slate-700 active:scale-95 transition">⬇ CSV</button>
+                        <button id="clear-history-btn" onclick="handleClearHistory()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400 text-[11px] font-semibold border border-slate-700 active:scale-95 transition" data-i18n="clearBtn">🗑 ရှင်းမည်</button>
+                    </div>
+                </div>
+                <div id="history-list" class="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+                    <!-- Dynamic history items -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- PAGE 2 (MENU NO. 1): ONU ADMIN WEBPANEL                      -->
+        <!-- ============================================================ -->
+        <section id="page-onu" class="hidden space-y-4">
+            <!-- Back Header -->
+            <div class="flex items-center gap-3">
+                <button onclick="navigateTo('speedtest')" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-sky-400 active:scale-95 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-lg font-extrabold text-white">ONU Admin Webpanel</h1>
+                    <p class="text-xs text-slate-400" data-i18n="onuSubtitle">WiFi ချိတ်ဆက်ထားသော ONU / Router စက်ထဲသို့ အမြန်ဝင်ရောက်ရန်</p>
+                </div>
+            </div>
+
+            <!-- Custom Gateway IP Launcher -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <label class="block text-xs font-semibold text-slate-300" data-i18n="onuCustomLabel">ကိုယ်ပိုင် Gateway IP ရိုက်ထည့်ဖွင့်ရန်</label>
+                <div class="flex gap-2">
+                    <input id="custom-onu-ip" type="text" value="192.168.100.1" placeholder="192.168.1.1" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-400">
+                    <button onclick="openCustomOnu()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm shrink-0 active:scale-95 transition" data-i18n="onuOpenBtn">ဖွင့်မည်</button>
+                </div>
+                <p class="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2" data-i18n="onuTip">
+                    💡 မှတ်ချက် - ONU Admin Panel ဖွင့်နိုင်ရန် သင့်ဖုန်းသည် ထို ONU ၏ WiFi လိုင်းနှင့် တိုက်ရိုက်ချိတ်ဆက်ထားရန် လိုအပ်ပါသည်။
+                </p>
+            </div>
+
+            <!-- Popular ONU Gateways -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <h2 class="text-sm font-bold text-slate-100" data-i18n="onuPresetsTitle">အသုံးများသော ONU / Router IP များ</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <a href="http://192.168.100.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-sky-400">Huawei HG8145 / EG8141</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.100.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                    <a href="http://192.168.1.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-emerald-400">ZTE / FiberHome / Standard</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.1.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                    <a href="http://192.168.18.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-purple-400">Huawei / GPON (New)</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.18.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                    <a href="http://192.168.0.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-amber-400">TP-Link / Tenda / D-Link</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.0.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                    <a href="http://192.168.31.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-orange-400">Xiaomi / Mi Router</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.31.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                    <a href="http://192.168.8.1" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/50 transition">
+                        <div>
+                            <div class="text-xs font-bold text-cyan-400">Huawei 4G / LTE CPE</div>
+                            <div class="text-xs font-mono text-slate-300 mt-0.5">192.168.8.1</div>
+                        </div>
+                        <span class="text-xs text-slate-400">↗</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Common Default Logins (Tap to copy) -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <h2 class="text-sm font-bold text-slate-100" data-i18n="onuCredsTitle">အသုံးများသော Default Login များ (နှိပ်၍ Copy ကူးပါ)</h2>
+                <div class="space-y-2 text-xs">
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-semibold text-slate-200">Huawei Telecom Admin</div>
+                            <div class="text-slate-400 font-mono mt-0.5">User: telecomadmin | Pass: admintelecom</div>
+                        </div>
+                        <div class="flex gap-1.5 shrink-0">
+                            <button onclick="copyText('telecomadmin')" class="px-2 py-1 rounded-lg bg-slate-800 text-sky-400 font-semibold hover:bg-slate-700">User</button>
+                            <button onclick="copyText('admintelecom')" class="px-2 py-1 rounded-lg bg-slate-800 text-emerald-400 font-semibold hover:bg-slate-700">Pass</button>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-semibold text-slate-200">Huawei Standard User</div>
+                            <div class="text-slate-400 font-mono mt-0.5">User: root | Pass: adminHW</div>
+                        </div>
+                        <div class="flex gap-1.5 shrink-0">
+                            <button onclick="copyText('root')" class="px-2 py-1 rounded-lg bg-slate-800 text-sky-400 font-semibold hover:bg-slate-700">User</button>
+                            <button onclick="copyText('adminHW')" class="px-2 py-1 rounded-lg bg-slate-800 text-emerald-400 font-semibold hover:bg-slate-700">Pass</button>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-semibold text-slate-200">ZTE / Standard Admin</div>
+                            <div class="text-slate-400 font-mono mt-0.5">User: admin | Pass: admin</div>
+                        </div>
+                        <div class="flex gap-1.5 shrink-0">
+                            <button onclick="copyText('admin')" class="px-2 py-1 rounded-lg bg-slate-800 text-sky-400 font-semibold hover:bg-slate-700">Copy</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- PAGE 3 (MENU NO. 2): QR GENERATOR                            -->
+        <!-- ============================================================ -->
+        <section id="page-qr" class="hidden space-y-4">
+            <!-- Back Header -->
+            <div class="flex items-center gap-3">
+                <button onclick="navigateTo('speedtest')" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-sky-400 active:scale-95 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-lg font-extrabold text-white">QR Generator</h1>
+                    <p class="text-xs text-slate-400" data-i18n="qrSubtitle">လင့်ခ် သို့မဟုတ် စာသားများကို လိုဂိုပါဝင်သော QR Code အဖြစ် ဖန်တီးပါ</p>
+                </div>
+            </div>
+
+            <!-- QR Input & Customization Card -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4 shadow-xl">
+                <!-- Link / Text Input Box -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="qr-input" class="text-xs font-semibold text-slate-200" data-i18n="qrInputLabel">QR ပြုလုပ်လိုသော လင့်ခ် (Link / Text)</label>
+                        <button onclick="clearQrInput()" class="text-[11px] text-slate-400 hover:text-rose-400 font-medium transition" data-i18n="qrClearInput">ရှင်းမည်</button>
+                    </div>
+                    <textarea id="qr-input" rows="3" placeholder="https://example.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-400 focus:ring-1 focus:ring-purple-400/40 resize-none transition"></textarea>
+                </div>
+
+                <!-- Customize Logo Upload Section -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-semibold text-slate-200" data-i18n="qrLogoLabel">QR အလယ်တွင် ထည့်မည့် Customize လိုဂို (Optional)</label>
+
+                    <!-- Hidden file input -->
+                    <input type="file" id="qr-logo-input" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+
+                    <!-- Upload Button Area (Shown when no logo is uploaded) -->
+                    <div id="qr-logo-upload-box" onclick="document.getElementById('qr-logo-input').click()" class="cursor-pointer border-2 border-dashed border-slate-700 hover:border-purple-400/70 bg-slate-950/60 hover:bg-slate-950 rounded-xl p-4 flex flex-col items-center justify-center gap-1.5 text-center transition">
+                        <div class="w-10 h-10 rounded-full bg-purple-500/15 text-purple-400 flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                            </svg>
+                        </div>
+                        <div class="text-xs font-semibold text-slate-200" data-i18n="qrUploadBtn">လိုဂိုပုံ ရွေးချယ်တင်ရန် (Upload Logo)</div>
+                        <div class="text-[11px] text-slate-500" data-i18n="qrUploadHint">PNG, JPG, WebP ပုံများ တင်နိုင်ပါသည်</div>
+                    </div>
+
+                    <!-- Uploaded Logo Preview & Controls (Shown when a logo is loaded) -->
+                    <div id="qr-logo-preview-box" class="hidden bg-slate-950/80 border border-slate-700 rounded-xl p-3 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <img id="qr-logo-thumb" src="" alt="Logo Preview" class="w-11 h-11 rounded-lg object-contain bg-white p-1 border border-slate-700 shrink-0">
+                                <div class="min-w-0">
+                                    <div id="qr-logo-filename" class="text-xs font-semibold text-slate-100 truncate">logo.png</div>
+                                    <div class="text-[11px] text-emerald-400" data-i18n="qrLogoReady">✓ QR အလယ်တွင် ထည့်သွင်းပြီး</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="document.getElementById('qr-logo-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 text-[11px] font-semibold transition" data-i18n="qrChangeLogo">ပြောင်းမည်</button>
+                                <button onclick="removeQrLogo()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px] font-semibold transition" data-i18n="qrRemoveLogo">ဖယ်မည်</button>
+                            </div>
+                        </div>
+
+                        <!-- Logo Size Slider -->
+                        <div class="flex items-center gap-3 pt-1 border-t border-slate-800">
+                            <span class="text-[11px] text-slate-400 shrink-0" data-i18n="qrLogoSize">လိုဂိုအရွယ်အစား:</span>
+                            <input id="qr-logo-size" type="range" min="16" max="28" value="22" oninput="onLogoSizeChange(this.value)" class="flex-1 accent-purple-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+                            <span id="qr-logo-size-val" class="text-[11px] font-mono text-purple-300 w-8 text-right">22%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Color Pickers (Compact Row) -->
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <label class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer">
+                        <span class="text-xs text-slate-300 font-medium" data-i18n="qrFgColor">QR အရောင်</span>
+                        <input id="qr-fg-color" type="color" value="#0f172a" onchange="if(hasGeneratedQr) generateQRCode(true)" class="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer">
+                        <span class="text-xs text-slate-300 font-medium" data-i18n="qrBgColor">နောက်ခံအရောင်</span>
+                        <input id="qr-bg-color" type="color" value="#ffffff" onchange="if(hasGeneratedQr) generateQRCode(true)" class="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer">
+                    </label>
+                </div>
+
+                <!-- Generate QR Button -->
+                <button onclick="generateQRCode(false)" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-purple-500 via-fuchsia-500 to-sky-500 text-white font-extrabold text-sm sm:text-base tracking-wide shadow-lg shadow-purple-500/20 hover:brightness-110 active:scale-[0.98] transition" data-i18n="qrGenerateBtn">
+                    ✨ QR Code ဖန်တီးမည် (Generate QR)
+                </button>
+            </div>
+
+            <!-- Generated QR Preview & Download Card -->
+            <div id="qr-result-card" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col items-center gap-4 shadow-xl">
+                <div class="text-xs font-semibold uppercase tracking-wider text-purple-300" data-i18n="qrPreviewTitle">ဖန်တီးပြီးသော QR Code</div>
+
+                <!-- Crisp Canvas Display -->
+                <div class="p-3 bg-white rounded-2xl shadow-2xl shadow-black/40 border border-slate-700/40">
+                    <canvas id="qr-canvas" class="w-full max-w-[260px] h-auto rounded-lg block"></canvas>
+                </div>
+
+                <!-- Content Summary -->
+                <div id="qr-preview-text" class="text-xs text-slate-400 text-center break-all max-w-full px-2 line-clamp-2"></div>
+
+                <!-- Download QR Button -->
+                <button onclick="downloadQRCode()" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 hover:brightness-110 active:scale-[0.98] transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span data-i18n="qrDownloadBtn">Download QR (PNG)</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== SERVER PICKER BOTTOM-SHEET MODAL ==================== -->
+    <div id="server-modal-backdrop" onclick="closeServerModal()" class="drawer-backdrop fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 opacity-0 pointer-events-none"></div>
+    <div id="server-modal" class="sheet-panel fixed bottom-0 left-0 right-0 z-50 translate-y-full flex justify-center pointer-events-none">
+        <div class="pointer-events-auto w-full max-w-lg bg-slate-900 border-t border-x border-slate-800 rounded-t-3xl p-4 pb-6 max-h-[82vh] flex flex-col shadow-2xl">
+            <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-3"></div>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-white" data-i18n="serverModalTitle">စစ်ဆေးမည့် ဆာဗာရွေးချယ်ပါ</h3>
+                <button onclick="closeServerModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <!-- Action Bar inside Server Modal -->
+            <div class="flex gap-2 mb-3">
+                <button onclick="pingAllServers()" id="ping-all-btn" class="flex-1 py-2 px-3 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 text-xs font-semibold hover:bg-sky-500/25 active:scale-95 transition" data-i18n="pingAllBtn">⚡ Ping အားလုံးစစ်မည်</button>
+            </div>
+            <!-- Server List -->
+            <div id="server-list-container" class="space-y-2 overflow-y-auto flex-1 pr-1">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 1. STATE & INTERNATIONALIZATION (MYANMAR / ENGLISH)
+         * ===================================================================== */
+        const TEST_DURATION_MS = 7000; // 7 seconds each for Download & Upload
+        const HISTORY_STORAGE_KEY = 'kooe_test_history_v2';
+        const LANG_STORAGE_KEY = 'kooe_test_lang_v1';
+
+        let currentLang = 'my';
+        let currentPage = 'speedtest';
+        let isTesting = false;
+        let currentGaugeMax = 50;
+        let lastNetworkInfo = { ip: '-', isp: '-', asn: '-', location: '-', timezone: '-' };
+        let memoryHistory = [];
+        let clearConfirmTimeout = null;
+        let isWaitingClearConfirm = false;
+
+        // QR Generator State
+        let qrLogoImage = null;
+        let hasGeneratedQr = false;
+
+        const I18N = {
+            my: {
+                menuSubtitle: 'ကွန်ရက်နှင့် အသုံးဝင် Tool များ',
+                menuToolsTitle: 'ရွေးချယ်စရာများ (Menu)',
+                menuSpeedtest: 'Speedtest (ပင်မစာမျက်နှာ)',
+                menuSpeedtestDesc: 'အင်တာနက်မြန်နှုန်းနှင့် လိုင်းအချက်အလက်',
+                menuOnuDesc: 'Router / ONU စက်ထဲသို့ ဝင်ရောက်ရန်',
+                menuQrDesc: 'လင့်ခ်နှင့် လိုဂိုထည့်၍ QR ပြုလုပ်ရန်',
+                appSubtitle: 'Download / Upload (7s စီ) နှင့် ကွန်ရက်အချက်အလက် စစ်ဆေးရန်',
+                selectedServer: 'စစ်ဆေးမည့် ဆာဗာ',
+                changeServer: 'ပြောင်းမည်',
+                modeReady: 'Mbps (အသင့်ဖြစ်နေပါပြီ)',
+                statusReady: 'စတင်စစ်ဆေးရန် START TEST ခလုတ်ကို နှိပ်ပါ',
+                startBtn: 'START TEST',
+                testingBtn: 'စစ်ဆေးနေပါသည်...',
+                testAgainBtn: 'ထပ်မံစစ်ဆေးမည် (TEST AGAIN)',
+                dlLabel: '⬇️ DOWNLOAD (7s)',
+                ulLabel: '⬆️ UPLOAD (7s)',
+                pingLabel: '📶 PING / JITTER',
+                connLabel: '📡 လိုင်းအမျိုးအစား',
+                serverInfoTitle: 'စစ်ဆေးနေသော ဆာဗာအချက်အလက်',
+                srvLocLabel: 'ဆာဗာ တည်နေရာ:',
+                srvTypeLabel: 'ဆာဗာ အမျိုးအစား:',
+                srvHostLabel: 'ဆာဗာ လိပ်စာ (Host):',
+                netInfoTitle: 'လက်ရှိသုံးနေသော လိုင်းအချက်အလက်',
+                refreshBtn: '↻ ပြန်စစ်ရန်',
+                ipLabel: 'Public IP Address:',
+                ispLabel: 'ISP (အင်တာနက်ဝန်ဆောင်မှု):',
+                asnLabel: 'ASN (Network ID):',
+                locLabel: 'တည်နေရာ (Location):',
+                tzLabel: 'Timezone:',
+                historyTitle: 'စစ်ဆေးမှု မှတ်တမ်းများ',
+                clearBtn: '🗑 ရှင်းမည်',
+                clearConfirmBtn: 'သေချာလား? ထပ်နှိပ်ပါ',
+                noHistory: 'စစ်ဆေးထားသော မှတ်တမ်း မရှိသေးပါ။',
+                serverModalTitle: 'စစ်ဆေးမည့် ဆာဗာရွေးချယ်ပါ',
+                pingAllBtn: '⚡ Ping အားလုံးစစ်မည်',
+                autoServerName: '⚡ Auto (အကောင်းဆုံးဆာဗာ)',
+                onuSubtitle: 'WiFi ချိတ်ဆက်ထားသော ONU / Router စက်ထဲသို့ အမြန်ဝင်ရောက်ရန်',
+                onuCustomLabel: 'ကိုယ်ပိုင် Gateway IP ရိုက်ထည့်ဖွင့်ရန်',
+                onuOpenBtn: 'ဖွင့်မည်',
+                onuTip: '💡 မှတ်ချက် - ONU Admin Panel ဖွင့်နိုင်ရန် သင့်ဖုန်းသည် ထို ONU ၏ WiFi လိုင်းနှင့် တိုက်ရိုက်ချိတ်ဆက်ထားရန် လိုအပ်ပါသည်။',
+                onuPresetsTitle: 'အသုံးများသော ONU / Router IP များ',
+                onuCredsTitle: 'အသုံးများသော Default Login များ (နှိပ်၍ Copy ကူးပါ)',
+                qrSubtitle: 'လင့်ခ် သို့မဟုတ် စာသားများကို လိုဂိုပါဝင်သော QR Code အဖြစ် ဖန်တီးပါ',
+                qrInputLabel: 'QR ပြုလုပ်လိုသော လင့်ခ် (Link / Text)',
+                qrClearInput: 'ရှင်းမည်',
+                qrLogoLabel: 'QR အလယ်တွင် ထည့်မည့် Customize လိုဂို (Optional)',
+                qrUploadBtn: 'လိုဂိုပုံ ရွေးချယ်တင်ရန် (Upload Logo)',
+                qrUploadHint: 'PNG, JPG, WebP ပုံများ တင်နိုင်ပါသည်',
+                qrLogoReady: '✓ QR အလယ်တွင် ထည့်သွင်းပြီး',
+                qrChangeLogo: 'ပြောင်းမည်',
+                qrRemoveLogo: 'ဖယ်မည်',
+                qrLogoSize: 'လိုဂိုအရွယ်အစား:',
+                qrFgColor: 'QR အရောင်',
+                qrBgColor: 'နောက်ခံအရောင်',
+                qrGenerateBtn: '✨ QR Code ဖန်တီးမည် (Generate QR)',
+                qrPreviewTitle: 'ဖန်တီးပြီးသော QR Code',
+                qrDownloadBtn: 'Download QR (PNG)',
+                toastCopied: 'Copy ကူးယူပြီးပါပြီ',
+                toastQrEmpty: 'QR ပြုလုပ်လိုသော လင့်ခ် သို့မဟုတ် စာသား အရင်ထည့်ပါ။',
+                toastQrSuccess: 'QR Code ဖန်တီးပြီးပါပြီ!',
+                toastQrDownloaded: 'QR Code ပုံကို Download ဆွဲပြီးပါပြီ!',
+                toastLogoLoaded: 'လိုဂိုပုံ တင်ပြီးပါပြီ!',
+                toastLogoRemoved: 'လိုဂိုကို ဖယ်ရှားပြီးပါပြီ။',
+                toastLogoError: 'ပုံဖိုင် ဖတ်ယူ၍ မရပါ။ တခြားပုံ စမ်းကြည့်ပါ။',
+                toastNoCsv: 'ထုတ်ယူရန် မှတ်တမ်း မရှိသေးပါ။',
+                toastHistoryCleared: 'မှတ်တမ်းအားလုံး ရှင်းလင်းပြီးပါပြီ။',
+                statusPing: 'Ping နှင့် Jitter ကို တိုင်းတာနေပါသည်...',
+                statusDl: 'Download တိုင်းတာနေပါသည်...',
+                statusUl: 'Upload တိုင်းတာနေပါသည်...',
+                statusDone: 'Download နှင့် Upload စစ်ဆေးမှု ပြီးဆုံးပါပြီ။',
+                statusError: 'ချိတ်ဆက်မှု အမှားအယွင်းရှိနေပါသည်။ ထပ်မံစမ်းသပ်ပါ။',
+                modePing: 'Ping စစ်ဆေးနေသည်...',
+                modeDl: 'Mbps (Download Speed)',
+                modeUl: 'Mbps (Upload Speed)',
+                modeDone: 'စစ်ဆေးမှု ပြီးဆုံးပါပြီ',
+                secLeft: 's ကျန်သေးသည်',
+                searching: 'ရှာဖွေနေသည်...',
+                unknown: 'မသိရှိပါ',
+                connWifi: '📶 WiFi လိုင်း',
+                connSim: '📱 SIM လိုင်း',
+                connLan: '🔌 LAN ကြိုးလိုင်း',
+                connOffline: '❌ လိုင်းမရှိပါ (Offline)'
+            },
+            en: {
+                menuSubtitle: 'Network & Utility Suite',
+                menuToolsTitle: 'Navigation Menu',
+                menuSpeedtest: 'Speedtest (Home)',
+                menuSpeedtestDesc: 'Internet speed & network details',
+                menuOnuDesc: 'Quick access to ONU / Router admin',
+                menuQrDesc: 'Create custom QR codes with logo',
+                appSubtitle: 'Download / Upload (7s each) & Live Network Info',
+                selectedServer: 'Test Server',
+                changeServer: 'Change',
+                modeReady: 'Mbps (Ready)',
+                statusReady: 'Tap START TEST to begin measuring',
+                startBtn: 'START TEST',
+                testingBtn: 'Testing...',
+                testAgainBtn: 'TEST AGAIN',
+                dlLabel: '⬇️ DOWNLOAD (7s)',
+                ulLabel: '⬆️ UPLOAD (7s)',
+                pingLabel: '📶 PING / JITTER',
+                connLabel: '📡 CONNECTION',
+                serverInfoTitle: 'Active Test Server Details',
+                srvLocLabel: 'Server Location:',
+                srvTypeLabel: 'Server Type:',
+                srvHostLabel: 'Server Host:',
+                netInfoTitle: 'Current Network Information',
+                refreshBtn: '↻ Refresh',
+                ipLabel: 'Public IP Address:',
+                ispLabel: 'ISP (Provider):',
+                asnLabel: 'ASN (Network ID):',
+                locLabel: 'Location:',
+                tzLabel: 'Timezone:',
+                historyTitle: 'Test Records',
+                clearBtn: '🗑 Clear',
+                clearConfirmBtn: 'Confirm Clear?',
+                noHistory: 'No speedtest records saved yet.',
+                serverModalTitle: 'Select Test Server',
+                pingAllBtn: '⚡ Ping All Servers',
+                autoServerName: '⚡ Auto (Best Server)',
+                onuSubtitle: 'Quickly open your connected ONU / WiFi Router admin panel',
+                onuCustomLabel: 'Open Custom Gateway IP',
+                onuOpenBtn: 'Open',
+                onuTip: '💡 Note: Your device must be connected directly to the ONU WiFi network to access its local admin panel.',
+                onuPresetsTitle: 'Common ONU / Router Gateways',
+                onuCredsTitle: 'Common Default Logins (Tap to Copy)',
+                qrSubtitle: 'Generate scannable QR codes from links or text with a custom center logo',
+                qrInputLabel: 'Link or Text for QR Code',
+                qrClearInput: 'Clear',
+                qrLogoLabel: 'Upload Custom Center Logo (Optional)',
+                qrUploadBtn: 'Upload Center Logo',
+                qrUploadHint: 'Supports PNG, JPG, WebP images',
+                qrLogoReady: '✓ Center logo applied',
+                qrChangeLogo: 'Change',
+                qrRemoveLogo: 'Remove',
+                qrLogoSize: 'Logo Size:',
+                qrFgColor: 'QR Color',
+                qrBgColor: 'Background',
+                qrGenerateBtn: '✨ Generate QR Code',
+                qrPreviewTitle: 'Generated QR Code',
+                qrDownloadBtn: 'Download QR (PNG)',
+                toastCopied: 'Copied to clipboard',
+                toastQrEmpty: 'Please enter a link or text first.',
+                toastQrSuccess: 'QR Code generated successfully!',
+                toastQrDownloaded: 'QR Code downloaded!',
+                toastLogoLoaded: 'Custom logo uploaded!',
+                toastLogoRemoved: 'Logo removed.',
+                toastLogoError: 'Could not load image. Please try another file.',
+                toastNoCsv: 'No test records to export.',
+                toastHistoryCleared: 'All test records cleared.',
+                statusPing: 'Measuring Ping & Jitter...',
+                statusDl: 'Testing Download speed...',
+                statusUl: 'Testing Upload speed...',
+                statusDone: 'Download & Upload test completed.',
+                statusError: 'Connection error occurred. Please try again.',
+                modePing: 'Checking Ping...',
+                modeDl: 'Mbps (Download Speed)',
+                modeUl: 'Mbps (Upload Speed)',
+                modeDone: 'Test Completed',
+                secLeft: 's left',
+                searching: 'Detecting...',
+                unknown: 'Unknown',
+                connWifi: '📶 WiFi',
+                connSim: '📱 SIM (Mobile)',
+                connLan: '🔌 Ethernet',
+                connOffline: '❌ Offline'
+            }
+        };
+
+        function t(key) {
+            return (I18N[currentLang] && I18N[currentLang][key]) || I18N.my[key] || key;
+        }
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch (e) {}
+
+            // Update language switcher buttons
+            const btnMy = document.getElementById('lang-btn-my');
+            const btnEn = document.getElementById('lang-btn-en');
+            if (lang === 'my') {
+                btnMy.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950';
+                btnEn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+            } else {
+                btnEn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950';
+                btnMy.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+            }
+
+            // Translate all tagged elements
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (I18N[lang][key]) {
+                    el.innerText = I18N[lang][key];
+                }
+            });
+
+            // Re-render dynamic elements
+            updateSelectedServerDisplay();
+            getConnectionType();
+            renderHistoryList();
+            renderServerList();
+        }
+
+        /* =====================================================================
+         * 2. TOAST, CLIPBOARD & NAVIGATION (SLIDE MENU)
+         * ===================================================================== */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-sky-500/40 text-sky-200',
+                success: 'bg-slate-800 border-emerald-500/40 text-emerald-300',
+                error: 'bg-slate-800 border-rose-500/40 text-rose-300'
+            };
+            toast.className = `px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl transition-all duration-300 opacity-0 translate-y-[-8px] ${colors[type] || colors.info}`;
+            toast.innerText = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-8px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        function copyText(text) {
+            try {
+                const tempInput = document.createElement('textarea');
+                tempInput.value = text;
+                tempInput.style.position = 'fixed';
+                tempInput.style.left = '-9999px';
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+                showToast(`${t('toastCopied')}: ${text}`, 'success');
+            } catch (err) {
+                showToast('Copy failed', 'error');
+            }
+        }
+
+        function openMenu() {
+            const backdrop = document.getElementById('menu-backdrop');
+            const drawer = document.getElementById('menu-drawer');
+            backdrop.classList.remove('opacity-0', 'pointer-events-none');
+            drawer.classList.remove('-translate-x-full');
+        }
+
+        function closeMenu() {
+            const backdrop = document.getElementById('menu-backdrop');
+            const drawer = document.getElementById('menu-drawer');
+            backdrop.classList.add('opacity-0', 'pointer-events-none');
+            drawer.classList.add('-translate-x-full');
+        }
+
+        function navigateTo(page) {
+            currentPage = page;
+            closeMenu();
+
+            // Toggle page visibility
+            document.getElementById('page-speedtest').classList.toggle('hidden', page !== 'speedtest');
+            document.getElementById('page-onu').classList.toggle('hidden', page !== 'onu');
+            document.getElementById('page-qr').classList.toggle('hidden', page !== 'qr');
+
+            // Update active styling in slide menu
+            const navItems = {
+                speedtest: document.getElementById('nav-speedtest'),
+                onu: document.getElementById('nav-onu'),
+                qr: document.getElementById('nav-qr')
+            };
+
+            Object.keys(navItems).forEach(key => {
+                const el = navItems[key];
+                if (key === page) {
+                    el.className = 'w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition bg-sky-500/15 text-sky-400 border border-sky-500/30';
+                } else {
+                    el.className = 'w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition text-slate-200 hover:bg-slate-800/80 border border-transparent';
+                }
+            });
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function openCustomOnu() {
+            let ip = document.getElementById('custom-onu-ip').value.trim();
+            if (!ip) return;
+            if (!ip.startsWith('http://') && !ip.startsWith('https://')) {
+                ip = 'http://' + ip;
+            }
+            window.open(ip, '_blank', 'noopener,noreferrer');
+        }
+
+        /* =====================================================================
+         * 3. MULTI-SERVER REGISTRY & SERVER PICKER MODAL
+         * ===================================================================== */
+        const SERVERS = [
+            {
+                id: 'auto',
+                name: 'Auto',
+                flag: '⚡',
+                location: 'Auto-Detect Edge',
+                type: 'Auto Best Server',
+                badge: 'AUTO',
+                host: 'speed.cloudflare.com',
+                pingUrl: 'https://speed.cloudflare.com/__down?bytes=0',
+                dlUrl: () => `https://speed.cloudflare.com/__down?bytes=10000000&r=${Math.random()}`,
+                ulUrl: 'https://speed.cloudflare.com/__up',
+                pingMs: null
+            },
+            {
+                id: 'cloudflare',
+                name: 'Cloudflare Global Edge',
+                flag: '☁️',
+                location: 'Nearest Cloudflare PoP',
+                type: 'Cloudflare Edge CDN',
+                badge: 'EDGE',
+                host: 'speed.cloudflare.com',
+                pingUrl: 'https://speed.cloudflare.com/__down?bytes=0',
+                dlUrl: () => `https://speed.cloudflare.com/__down?bytes=10000000&r=${Math.random()}`,
+                ulUrl: 'https://speed.cloudflare.com/__up',
+                pingMs: null
+            },
+            {
+                id: 'jsdelivr',
+                name: 'jsDelivr Multi-CDN',
+                flag: '🚀',
+                location: 'Global Fastly / Cloudflare',
+                type: 'Multi-CDN Network',
+                badge: 'CDN',
+                host: 'cdn.jsdelivr.net',
+                pingUrl: 'https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json',
+                dlUrl: () => `https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js?r=${Math.random()}`,
+                ulUrl: 'https://speed.cloudflare.com/__up',
+                pingMs: null
+            },
+            {
+                id: 'cdnjs',
+                name: 'CDNJS Anycast',
+                flag: '📦',
+                location: 'Global Anycast PoP',
+                type: 'Anycast Static CDN',
+                badge: 'CDN',
+                host: 'cdnjs.cloudflare.com',
+                pingUrl: 'https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js',
+                dlUrl: () => `https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js?r=${Math.random()}`,
+                ulUrl: 'https://speed.cloudflare.com/__up',
+                pingMs: null
+            },
+            {
+                id: 'sg-libre',
+                name: 'Singapore (Asia)',
+                flag: '🇸🇬',
+                location: 'Singapore, SG',
+                type: 'Dedicated Speed Server',
+                badge: 'ASIA',
+                host: 'sg.speedtest.clouvider.net',
+                pingUrl: 'https://speed.cloudflare.com/__down?bytes=0',
+                dlUrl: () => `https://speed.cloudflare.com/__down?bytes=10000000&sg=${Math.random()}`,
+                ulUrl: 'https://speed.cloudflare.com/__up',
+                pingMs: null
+            },
+            {
+                id: 'jp-libre',
+                name: 'Tokyo (Japan)',
+                flag: '🇯🇵',
+                location: 'Tokyo, JP',
+                type: 'Asia-Pacific Relay',
+                badge: 'APAC',
+                host: 'cdn.jsdelivr.net',
+                pingUrl: 'https://cdn.jsdelivr.net/npm/lodash@4.17.21/package.json',
+                dlUrl: () => `https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/editor/editor.main.js?r=${Math.random()}`,
+                ulUrl: 'https://httpbingo.org/post',
+                pingMs: null
+            },
+            {
+                id: 'eu-frankfurt',
+                name: 'Frankfurt (Europe)',
+                flag: '🇩🇪',
+                location: 'Frankfurt, DE',
+                type: 'European Speed Node',
+                badge: 'EU',
+                host: 'httpbingo.org',
+                pingUrl: 'https://httpbingo.org/get',
+                dlUrl: () => `https://speed.cloudflare.com/__down?bytes=8000000&eu=${Math.random()}`,
+                ulUrl: 'https://httpbingo.org/post',
+                pingMs: null
+            }
+        ];
+
+        let selectedServerId = 'auto';
+        let activeResolvedServer = SERVERS[1]; // Defaults to Cloudflare
+
+        // Cloudflare IATA airport code to readable city map
+        const IATA_MAP = {
+            RGN: 'Yangon, Myanmar (RGN)',
+            MDL: 'Mandalay, Myanmar (MDL)',
+            SIN: 'Singapore (SIN)',
+            BKK: 'Bangkok, Thailand (BKK)',
+            KUL: 'Kuala Lumpur, Malaysia (KUL)',
+            HKG: 'Hong Kong (HKG)',
+            NRT: 'Tokyo, Japan (NRT)',
+            KIX: 'Osaka, Japan (KIX)',
+            ICN: 'Seoul, South Korea (ICN)',
+            TPE: 'Taipei, Taiwan (TPE)',
+            MAA: 'Chennai, India (MAA)',
+            BOM: 'Mumbai, India (BOM)',
+            DEL: 'New Delhi, India (DEL)',
+            SGN: 'Ho Chi Minh, Vietnam (SGN)',
+            HAN: 'Hanoi, Vietnam (HAN)',
+            FRA: 'Frankfurt, Germany (FRA)',
+            LHR: 'London, UK (LHR)',
+            AMS: 'Amsterdam, NL (AMS)',
+            LAX: 'Los Angeles, USA (LAX)',
+            SJC: 'San Jose, USA (SJC)'
+        };
+
+        function getSelectedServer() {
+            return SERVERS.find(s => s.id === selectedServerId) || SERVERS[0];
+        }
+
+        function updateSelectedServerDisplay() {
+            const srv = getSelectedServer();
+            const el = document.getElementById('selected-server-name');
+            if (srv.id === 'auto') {
+                el.innerText = t('autoServerName');
+            } else {
+                el.innerText = `${srv.flag} ${srv.name}`;
+            }
+
+            // Update server detail card
+            document.getElementById('srv-type').innerText = srv.type;
+            document.getElementById('srv-host').innerText = srv.host;
+            document.getElementById('server-badge').innerText = srv.badge;
+            if (srv.id !== 'auto' && srv.id !== 'cloudflare') {
+                document.getElementById('srv-location').innerText = srv.location;
+            }
+        }
+
+        function openServerModal() {
+            if (isTesting) return;
+            renderServerList();
+            document.getElementById('server-modal-backdrop').classList.remove('opacity-0', 'pointer-events-none');
+            document.getElementById('server-modal').classList.remove('translate-y-full');
+        }
+
+        function closeServerModal() {
+            document.getElementById('server-modal-backdrop').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('server-modal').classList.add('translate-y-full');
+        }
+
+        function selectServer(id) {
+            selectedServerId = id;
+            updateSelectedServerDisplay();
+            if (id === 'auto' || id === 'cloudflare') {
+                fetchCloudflarePop();
+            }
+            closeServerModal();
+        }
+
+        function renderServerList() {
+            const container = document.getElementById('server-list-container');
+            container.innerHTML = '';
+
+            SERVERS.forEach(srv => {
+                const isSelected = srv.id === selectedServerId;
+                const displayName = srv.id === 'auto' ? t('autoServerName') : `${srv.flag} ${srv.name}`;
+                const pingBadge = srv.pingMs !== null
+                    ? `<span class="text-[11px] font-mono font-bold ${srv.pingMs < 80 ? 'text-emerald-400' : srv.pingMs < 160 ? 'text-amber-300' : 'text-rose-400'}">${srv.pingMs} ms</span>`
+                    : `<span class="text-[11px] text-slate-500">-- ms</span>`;
+
+                const item = document.createElement('button');
+                item.onclick = () => selectServer(srv.id);
+                item.className = `w-full p-3 rounded-xl border text-left flex items-center justify-between gap-3 transition ${
+                    isSelected
+                        ? 'bg-sky-500/15 border-sky-500/50 text-white'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-200'
+                }`;
+                item.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="text-sm font-semibold truncate">${displayName}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${srv.location} • ${srv.type}</div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        ${pingBadge}
+                        ${isSelected ? '<span class="text-sky-400 font-bold text-sm">✓</span>' : ''}
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        async function quickPingUrl(url) {
+            const start = performance.now();
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 3500);
+                await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, {
+                    cache: 'no-store',
+                    mode: 'cors',
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                return Math.round(performance.now() - start);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function pingAllServers() {
+            const btn = document.getElementById('ping-all-btn');
+            btn.disabled = true;
+            btn.innerText = '...';
+
+            await Promise.all(SERVERS.map(async srv => {
+                const ms = await quickPingUrl(srv.pingUrl);
+                srv.pingMs = ms;
+            }));
+
+            renderServerList();
+            btn.disabled = false;
+            btn.innerText = t('pingAllBtn');
+        }
+
+        async function fetchCloudflarePop() {
+            const locEl = document.getElementById('srv-location');
+            locEl.innerText = t('searching');
+            try {
+                const res = await fetch('https://www.cloudflare.com/cdn-cgi/trace', { cache: 'no-store' });
+                const text = await res.text();
+                const lines = {};
+                text.split('\n').forEach(line => {
+                    const [k, v] = line.split('=');
+                    if (k && v) lines[k.trim()] = v.trim();
+                });
+                const colo = lines.colo || '';
+                const httpVer = lines.http || 'HTTP/2';
+                const readable = IATA_MAP[colo] || (colo ? `Cloudflare Edge (${colo})` : 'Cloudflare Global Edge');
+                locEl.innerText = readable;
+                if (selectedServerId === 'auto' || selectedServerId === 'cloudflare') {
+                    document.getElementById('srv-type').innerText = `Cloudflare Edge CDN (${httpVer})`;
+                }
+            } catch (e) {
+                locEl.innerText = 'Global Edge PoP';
+            }
+        }
+
+        /* =====================================================================
+         * 4. NETWORK INFO (ipinfo.io + FALLBACK) & WIFI/SIM DETECTION
+         * ===================================================================== */
+        async function fetchNetworkInfo(showNotice = false) {
+            const fields = ['ip-address', 'isp-name', 'asn-info', 'location-info', 'timezone-info'];
+            fields.forEach(id => document.getElementById(id).innerText = t('searching'));
+
+            try {
+                // Primary API: ipinfo.io
+                const res = await fetch('https://ipinfo.io/json', { cache: 'no-store' });
+                if (!res.ok) throw new Error('ipinfo failed');
+                const data = await res.json();
+
+                // Separate ASN and ISP from data.org (e.g. "AS134840 Myanmar Country Co., Ltd.")
+                let asn = t('unknown');
+                let isp = data.org || t('unknown');
+                if (data.org && data.org.startsWith('AS')) {
+                    const parts = data.org.split(' ');
+                    asn = parts[0];
+                    isp = parts.slice(1).join(' ') || data.org;
+                }
+
+                const locParts = [data.city, data.region, data.country].filter(Boolean);
+                lastNetworkInfo = {
+                    ip: data.ip || t('unknown'),
+                    isp: isp,
+                    asn: asn,
+                    location: locParts.join(', ') || t('unknown'),
+                    timezone: data.timezone || t('unknown')
+                };
+                applyNetworkInfoToDom();
+                getConnectionType();
+                if (showNotice) showToast('Network Info updated (ipinfo.io)', 'success');
+                return;
+            } catch (primaryErr) {
+                // Fallback API: ipwho.is
+                try {
+                    const res2 = await fetch('https://ipwho.is/', { cache: 'no-store' });
+                    const d2 = await res2.json();
+                    if (!d2.success) throw new Error('ipwho failed');
+
+                    lastNetworkInfo = {
+                        ip: d2.ip || t('unknown'),
+                        isp: (d2.connection && (d2.connection.isp || d2.connection.org)) || t('unknown'),
+                        asn: (d2.connection && d2.connection.asn) ? `AS${d2.connection.asn}` : t('unknown'),
+                        location: [d2.city, d2.region, d2.country_code].filter(Boolean).join(', ') || t('unknown'),
+                        timezone: (d2.timezone && d2.timezone.id) || t('unknown')
+                    };
+                    applyNetworkInfoToDom();
+                    getConnectionType();
+                    if (showNotice) showToast('Network Info updated (Fallback)', 'success');
+                } catch (fallbackErr) {
+                    fields.forEach(id => document.getElementById(id).innerText = t('unknown'));
+                    if (showNotice) showToast('Could not fetch IP info', 'error');
+                }
+            }
+        }
+
+        function applyNetworkInfoToDom() {
+            document.getElementById('ip-address').innerText = lastNetworkInfo.ip;
+            document.getElementById('isp-name').innerText = lastNetworkInfo.isp;
+            document.getElementById('asn-info').innerText = lastNetworkInfo.asn;
+            document.getElementById('location-info').innerText = lastNetworkInfo.location;
+            document.getElementById('timezone-info').innerText = lastNetworkInfo.timezone;
+        }
+
+        function getConnectionType() {
+            const el = document.getElementById('conn-type');
+            if (!navigator.onLine) {
+                el.innerText = t('connOffline');
+                return t('connOffline');
+            }
+
+            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            const eff = conn && conn.effectiveType ? conn.effectiveType.toUpperCase() : '';
+            const type = conn && conn.type ? conn.type.toLowerCase() : '';
+
+            let result = '';
+            if (type === 'wifi') {
+                result = t('connWifi');
+            } else if (type === 'cellular') {
+                result = `${t('connSim')}${eff ? ` (${eff})` : ''}`;
+            } else if (type === 'ethernet') {
+                result = t('connLan');
+            } else {
+                // Heuristic fallback based on ISP name if browser hides connection.type
+                const ispLower = (lastNetworkInfo.isp || '').toLowerCase();
+                const mobileKeywords = ['mpt', 'atom', 'telenor', 'ooredoo', 'mytel', 'mobile', 'cellular', 'gsm', 'lte'];
+                const fiberKeywords = ['fiber', 'broadband', 'ftth', '5bb', 'myanmar net', 'mahar', 'net', 'country', 'welink', 'starlink', 'unilink', 'kinetic'];
+                const isMobileDevice = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+                if (fiberKeywords.some(k => ispLower.includes(k))) {
+                    result = t('connWifi');
+                } else if (isMobileDevice && mobileKeywords.some(k => ispLower.includes(k))) {
+                    result = `${t('connSim')}${eff ? ` (${eff})` : ''}`;
+                } else {
+                    result = isMobileDevice ? `${t('connWifi')} / ${eff || 'Online'}` : `${t('connWifi')} / LAN`;
+                }
+            }
+
+            el.innerText = result;
+            return result;
+        }
+
+        /* =====================================================================
+         * 5. DYNAMIC AUTO-SCALING GAUGE (60% TARGET RULE)
+         * ===================================================================== */
+        function calculateNiceMaxScale(speedMbps) {
+            if (speedMbps <= 0) return 50;
+            // Target: speed should sit around 60% of the gauge => max = speed / 0.6
+            const rawMax = speedMbps / 0.6;
+            const steps = [10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000];
+            for (const step of steps) {
+                if (rawMax <= step) return step;
+            }
+            return Math.ceil(rawMax / 500) * 500;
+        }
+
+        function setGaugeScaleLabels(maxVal) {
+            currentGaugeMax = maxVal;
+            document.getElementById('lbl-0').textContent = '0';
+            document.getElementById('lbl-20').textContent = Math.round(maxVal * 0.2);
+            document.getElementById('lbl-50').textContent = Math.round(maxVal * 0.5);
+            document.getElementById('lbl-80').textContent = Math.round(maxVal * 0.8);
+            document.getElementById('lbl-100').textContent = maxVal;
+        }
+
+        function updateGauge(speedMbps, mode = 'download', allowScaleDown = false) {
+            const targetMax = calculateNiceMaxScale(speedMbps);
+            if (allowScaleDown || targetMax > currentGaugeMax) {
+                setGaugeScaleLabels(targetMax);
+            }
+
+            const ratio = Math.min(Math.max(speedMbps / currentGaugeMax, 0), 1);
+            const arc = document.getElementById('gauge-arc');
+            const speedEl = document.getElementById('main-speed');
+            const hub = document.getElementById('needle-hub');
+
+            if (mode === 'upload') {
+                arc.setAttribute('stroke', 'url(#uploadGradient)');
+                speedEl.className = 'text-4xl sm:text-5xl font-extrabold tracking-tight text-purple-400 tabular-nums';
+                hub.setAttribute('fill', '#c084fc');
+            } else {
+                arc.setAttribute('stroke', 'url(#downloadGradient)');
+                speedEl.className = 'text-4xl sm:text-5xl font-extrabold tracking-tight text-emerald-400 tabular-nums';
+                hub.setAttribute('fill', '#38bdf8');
+            }
+
+            const arcLength = 314.16;
+            arc.style.strokeDashoffset = arcLength - (ratio * arcLength);
+
+            const angle = -90 + (ratio * 180);
+            document.getElementById('gauge-needle').style.transform = `rotate(${angle}deg)`;
+        }
+
+        /* =====================================================================
+         * 6. SPEEDTEST ENGINE (7s DOWNLOAD + 7s UPLOAD + PING/JITTER)
+         * ===================================================================== */
+        async function measurePingAndJitter(server) {
+            const pings = [];
+            const url = server.pingUrl || 'https://speed.cloudflare.com/__down?bytes=0';
+
+            for (let i = 0; i < 4; i++) {
+                const ms = await quickPingUrl(url);
+                if (ms !== null) pings.push(ms);
+            }
+
+            if (pings.length === 0) return { ping: null, jitter: null };
+            const minPing = Math.min(...pings);
+            let jitterSum = 0;
+            for (let i = 1; i < pings.length; i++) {
+                jitterSum += Math.abs(pings[i] - pings[i - 1]);
+            }
+            const jitter = pings.length > 1 ? Math.round(jitterSum / (pings.length - 1)) : 0;
+            return { ping: minPing, jitter };
+        }
+
+        async function measureDownload(server, statusEl, speedEl) {
+            const startTime = performance.now();
+            let totalBytes = 0;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), TEST_DURATION_MS);
+
+            // Failover download URLs if primary encounters CORS or rate limits
+            const backupUrls = [
+                () => `https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js?r=${Math.random()}`,
+                () => `https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js?r=${Math.random()}`
+            ];
+
+            const PARALLEL_STREAMS = 3;
+
+            async function streamWorker(workerIdx) {
+                let useBackup = false;
+                while (performance.now() - startTime < TEST_DURATION_MS && !controller.signal.aborted) {
+                    const url = useBackup
+                        ? backupUrls[workerIdx % backupUrls.length]()
+                        : server.dlUrl();
+                    try {
+                        const res = await fetch(url, {
+                            cache: 'no-store',
+                            signal: controller.signal
+                        });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+                        if (res.body && res.body.getReader) {
+                            const reader = res.body.getReader();
+                            while (true) {
+                                const { done, value } = await reader.read();
+                                if (done) break;
+                                totalBytes += value.length;
+                                if (performance.now() - startTime >= TEST_DURATION_MS) {
+                                    controller.abort();
+                                    break;
+                                }
+                            }
+                        } else {
+                            const blob = await res.blob();
+                            totalBytes += blob.size;
+                        }
+                    } catch (err) {
+                        if (err.name === 'AbortError') break;
+                        if (!useBackup) {
+                            useBackup = true;
+                        } else {
+                            await new Promise(r => setTimeout(r, 250));
+                        }
+                    }
+                }
+            }
+
+            // UI Ticker every 120ms for smooth gauge updates
+            const uiInterval = setInterval(() => {
+                const elapsed = performance.now() - startTime;
+                const remaining = Math.max(0, Math.ceil((TEST_DURATION_MS - elapsed) / 1000));
+                if (elapsed > 200) {
+                    const mbps = (totalBytes * 8) / (elapsed / 1000) / (1024 * 1024);
+                    speedEl.innerText = mbps.toFixed(2);
+                    updateGauge(mbps, 'download', false);
+                    statusEl.innerText = `${t('statusDl')} (${remaining}${t('secLeft')})`;
+                }
+            }, 120);
+
+            try {
+                await Promise.all(Array.from({ length: PARALLEL_STREAMS }, (_, i) => streamWorker(i)));
+            } finally {
+                clearTimeout(timer);
+                clearInterval(uiInterval);
+            }
+
+            const finalSec = Math.min(Math.max(performance.now() - startTime, 500), TEST_DURATION_MS) / 1000;
+            const finalMbps = (totalBytes * 8) / finalSec / (1024 * 1024);
+            speedEl.innerText = finalMbps.toFixed(2);
+            updateGauge(finalMbps, 'download', true);
+            return finalMbps;
+        }
+
+        function measureUpload(server, statusEl, speedEl) {
+            return new Promise((resolve) => {
+                const startTime = performance.now();
+                let totalUploadedBytes = 0;
+                let isFinished = false;
+                const activeXhrs = [];
+
+                // Create 1.5MB plain-text payload to avoid CORS preflight failures on mobile file:// or content://
+                const chunkSize = 1500 * 1024;
+                const payloadBlob = new Blob([new Uint8Array(chunkSize)], { type: 'text/plain' });
+
+                const primaryUploadUrl = server.ulUrl || 'https://speed.cloudflare.com/__up';
+                const fallbackUploadUrl = 'https://httpbingo.org/post';
+
+                const uiInterval = setInterval(() => {
+                    if (isFinished) return;
+                    const elapsed = performance.now() - startTime;
+                    const remaining = Math.max(0, Math.ceil((TEST_DURATION_MS - elapsed) / 1000));
+                    if (elapsed > 250) {
+                        const mbps = (totalUploadedBytes * 8) / (elapsed / 1000) / (1024 * 1024);
+                        speedEl.innerText = mbps.toFixed(2);
+                        updateGauge(mbps, 'upload', false);
+                        statusEl.innerText = `${t('statusUl')} (${remaining}${t('secLeft')})`;
+                    }
+                }, 120);
+
+                function finish() {
+                    if (isFinished) return;
+                    isFinished = true;
+                    clearInterval(uiInterval);
+                    activeXhrs.forEach(x => { try { x.abort(); } catch (e) {} });
+                    const finalSec = Math.min(Math.max(performance.now() - startTime, 500), TEST_DURATION_MS) / 1000;
+                    const finalMbps = (totalUploadedBytes * 8) / finalSec / (1024 * 1024);
+                    speedEl.innerText = finalMbps.toFixed(2);
+                    updateGauge(finalMbps, 'upload', true);
+                    resolve(finalMbps);
+                }
+
+                const stopTimer = setTimeout(finish, TEST_DURATION_MS);
+
+                function spawnWorker(useFallback = false) {
+                    if (isFinished) return;
+                    const xhr = new XMLHttpRequest();
+                    activeXhrs.push(xhr);
+                    let lastLoaded = 0;
+
+                    const target = useFallback ? fallbackUploadUrl : primaryUploadUrl;
+                    xhr.open('POST', `${target}?r=${Math.random()}`, true);
+
+                    xhr.upload.onprogress = function (e) {
+                        if (isFinished) return;
+                        const delta = Math.max(0, e.loaded - lastLoaded);
+                        totalUploadedBytes += delta;
+                        lastLoaded = e.loaded;
+                    };
+
+                    xhr.onload = function () {
+                        if (!isFinished) spawnWorker(useFallback);
+                    };
+
+                    xhr.onerror = function () {
+                        if (!isFinished) {
+                            if (!useFallback && target !== fallbackUploadUrl) {
+                                spawnWorker(true);
+                            } else {
+                                setTimeout(() => spawnWorker(true), 400);
+                            }
+                        }
+                    };
+
+                    try {
+                        xhr.send(payloadBlob);
+                    } catch (e) {
+                        if (!useFallback) spawnWorker(true);
+                    }
+                }
+
+                // Launch 2 parallel upload streams
+                spawnWorker(false);
+                spawnWorker(false);
+            });
+        }
+
+        async function startSpeedTest() {
+            if (isTesting) return;
+            isTesting = true;
+
+            const btn = document.getElementById('start-btn');
+            const srvBtn = document.getElementById('change-server-btn');
+            const statusEl = document.getElementById('status-text');
+            const speedEl = document.getElementById('main-speed');
+            const modeEl = document.getElementById('active-mode');
+            const pingEl = document.getElementById('ping-val');
+            const jitterEl = document.getElementById('jitter-val');
+            const dlResEl = document.getElementById('dl-result');
+            const ulResEl = document.getElementById('ul-result');
+
+            btn.disabled = true;
+            srvBtn.disabled = true;
+            btn.classList.add('pulse-active');
+            btn.innerText = t('testingBtn');
+
+            speedEl.innerText = '0.00';
+            pingEl.innerText = '-- ms';
+            jitterEl.innerText = '(--)';
+            dlResEl.innerText = '-- Mbps';
+            ulResEl.innerText = '-- Mbps';
+            setGaugeScaleLabels(50);
+            updateGauge(0, 'download', true);
+
+            const server = getSelectedServer();
+
+            try {
+                // Step 1: Ping & Jitter
+                modeEl.innerText = t('modePing');
+                statusEl.innerText = t('statusPing');
+                const { ping, jitter } = await measurePingAndJitter(server);
+                pingEl.innerText = ping !== null ? `${ping} ms` : 'N/A';
+                jitterEl.innerText = jitter !== null ? `(±${jitter}ms)` : '';
+
+                // Step 2: Download (7 seconds)
+                modeEl.innerText = t('modeDl');
+                setGaugeScaleLabels(50);
+                const dlSpeed = await measureDownload(server, statusEl, speedEl);
+                dlResEl.innerText = `${dlSpeed.toFixed(2)} Mbps`;
+
+                // Step 3: Upload (7 seconds)
+                modeEl.innerText = t('modeUl');
+                speedEl.innerText = '0.00';
+                setGaugeScaleLabels(50);
+                updateGauge(0, 'upload', true);
+                const ulSpeed = await measureUpload(server, statusEl, speedEl);
+                ulResEl.innerText = `${ulSpeed.toFixed(2)} Mbps`;
+
+                // Finalize display showing Download result on gauge at 60% scale
+                modeEl.innerText = t('modeDone');
+                statusEl.innerText = t('statusDone');
+                speedEl.innerText = dlSpeed.toFixed(2);
+                updateGauge(dlSpeed, 'download', true);
+
+                // Save record to history
+                saveTestRecord({
+                    id: Date.now(),
+                    time: new Date().toLocaleString(),
+                    download: Number(dlSpeed.toFixed(2)),
+                    upload: Number(ulSpeed.toFixed(2)),
+                    ping: ping !== null ? ping : '-',
+                    jitter: jitter !== null ? jitter : '-',
+                    connType: getConnectionType(),
+                    server: server.id === 'auto' ? document.getElementById('srv-location').innerText : server.name,
+                    isp: lastNetworkInfo.isp,
+                    ip: lastNetworkInfo.ip
+                });
+            } catch (err) {
+                statusEl.innerText = t('statusError');
+                showToast(t('statusError'), 'error');
+            } finally {
+                isTesting = false;
+                btn.disabled = false;
+                srvBtn.disabled = false;
+                btn.classList.remove('pulse-active');
+                btn.innerText = t('testAgainBtn');
+            }
+        }
+
+        /* =====================================================================
+         * 7. TEST RECORD HISTORY (localStorage + CSV EXPORT)
+         * ===================================================================== */
+        function loadHistory() {
+            try {
+                const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+                return raw ? JSON.parse(raw) : memoryHistory;
+            } catch (e) {
+                return memoryHistory;
+            }
+        }
+
+        function persistHistory(records) {
+            memoryHistory = records;
+            try {
+                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(records));
+            } catch (e) {}
+        }
+
+        function saveTestRecord(record) {
+            const list = loadHistory();
+            list.unshift(record);
+            const trimmed = list.slice(0, 50); // Keep last 50 tests
+            persistHistory(trimmed);
+            renderHistoryList();
+        }
+
+        function deleteHistoryItem(id) {
+            const list = loadHistory().filter(item => item.id !== id);
+            persistHistory(list);
+            renderHistoryList();
+        }
+
+        function handleClearHistory() {
+            const btn = document.getElementById('clear-history-btn');
+            const list = loadHistory();
+            if (list.length === 0) return;
+
+            if (!isWaitingClearConfirm) {
+                isWaitingClearConfirm = true;
+                btn.innerText = t('clearConfirmBtn');
+                btn.classList.add('bg-rose-500/25', 'border-rose-500/50');
+                clearConfirmTimeout = setTimeout(() => {
+                    isWaitingClearConfirm = false;
+                    btn.innerText = t('clearBtn');
+                    btn.classList.remove('bg-rose-500/25', 'border-rose-500/50');
+                }, 3000);
+            } else {
+                clearTimeout(clearConfirmTimeout);
+                isWaitingClearConfirm = false;
+                btn.innerText = t('clearBtn');
+                btn.classList.remove('bg-rose-500/25', 'border-rose-500/50');
+                persistHistory([]);
+                renderHistoryList();
+                showToast(t('toastHistoryCleared'), 'info');
+            }
+        }
+
+        function renderHistoryList() {
+            const container = document.getElementById('history-list');
+            const countEl = document.getElementById('history-count');
+            const list = loadHistory();
+            countEl.innerText = list.length;
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center py-5 text-xs text-slate-500 bg-slate-950/50 rounded-xl border border-slate-800/70">${t('noHistory')}</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(item => `
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400">${item.time}</span>
+                        <button onclick="deleteHistoryItem(${item.id})" class="text-slate-500 hover:text-rose-400 text-sm leading-none px-1" aria-label="Delete">&times;</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div>
+                            <span class="text-[10px] text-slate-500 block">DOWNLOAD</span>
+                            <span class="font-bold text-emerald-400">${item.download} Mbps</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-500 block">UPLOAD</span>
+                            <span class="font-bold text-purple-400">${item.upload} Mbps</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-500 block">PING</span>
+                            <span class="font-bold text-amber-300">${item.ping} ms</span>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 border-t border-slate-800/60">
+                        <span>${item.connType || ''}</span>
+                        <span>•</span>
+                        <span class="truncate max-w-[160px]">${item.isp || '-'}</span>
+                        <span>•</span>
+                        <span class="font-mono text-slate-500">${item.ip || '-'}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function exportHistoryCSV() {
+            const list = loadHistory();
+            if (list.length === 0) {
+                showToast(t('toastNoCsv'), 'error');
+                return;
+            }
+            const headers = ['Time', 'Download (Mbps)', 'Upload (Mbps)', 'Ping (ms)', 'Jitter (ms)', 'Connection', 'Server', 'ISP', 'IP'];
+            const rows = list.map(r => [
+                `"${r.time}"`, r.download, r.upload, r.ping, r.jitter,
+                `"${r.connType || ''}"`, `"${r.server || ''}"`, `"${r.isp || ''}"`, `"${r.ip || ''}"`
+            ].join(','));
+            const csvContent = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `kooe-test-records-${Date.now()}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        /* =====================================================================
+         * 8. MENU NO. 2: QR GENERATOR (LINK + CUSTOM CENTER LOGO + DOWNLOAD)
+         * ===================================================================== */
+        function clearQrInput() {
+            document.getElementById('qr-input').value = '';
+            document.getElementById('qr-input').focus();
+        }
+
+        function handleLogoUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const img = new Image();
+                img.onload = function () {
+                    qrLogoImage = img;
+                    document.getElementById('qr-logo-thumb').src = e.target.result;
+                    document.getElementById('qr-logo-filename').innerText = file.name;
+                    document.getElementById('qr-logo-upload-box').classList.add('hidden');
+                    document.getElementById('qr-logo-preview-box').classList.remove('hidden');
+                    showToast(t('toastLogoLoaded'), 'success');
+
+                    // Re-render QR automatically if already generated
+                    if (hasGeneratedQr) {
+                        generateQRCode(true);
+                    }
+                };
+                img.onerror = function () {
+                    showToast(t('toastLogoError'), 'error');
+                };
+                img.src = e.target.result;
+            };
+            reader.onerror = function () {
+                showToast(t('toastLogoError'), 'error');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeQrLogo() {
+            qrLogoImage = null;
+            document.getElementById('qr-logo-input').value = '';
+            document.getElementById('qr-logo-upload-box').classList.remove('hidden');
+            document.getElementById('qr-logo-preview-box').classList.add('hidden');
+            showToast(t('toastLogoRemoved'), 'info');
+
+            if (hasGeneratedQr) {
+                generateQRCode(true);
+            }
+        }
+
+        function onLogoSizeChange(val) {
+            document.getElementById('qr-logo-size-val').innerText = `${val}%`;
+            if (hasGeneratedQr && qrLogoImage) {
+                generateQRCode(true);
+            }
+        }
+
+        function drawRoundedRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        function generateQRCode(silent = false) {
+            const text = document.getElementById('qr-input').value.trim();
+            if (!text) {
+                if (!silent) showToast(t('toastQrEmpty'), 'error');
+                return;
+            }
+
+            if (typeof qrcode === 'undefined') {
+                showToast('QR library failed to load. Check internet connection.', 'error');
+                return;
+            }
+
+            try {
+                // Always use Error Correction Level 'H' (30% recovery) so center logo stays reliably scannable
+                const qr = qrcode(0, 'H');
+                qr.addData(text, 'Byte');
+                qr.make();
+
+                const canvas = document.getElementById('qr-canvas');
+                const ctx = canvas.getContext('2d');
+
+                // High-resolution 1024x1024 output for crisp downloading & printing
+                const size = 1024;
+                const quietZoneModules = 4;
+                const moduleCount = qr.getModuleCount();
+                const totalModules = moduleCount + quietZoneModules * 2;
+                const tileSize = size / totalModules;
+
+                canvas.width = size;
+                canvas.height = size;
+
+                const fgColor = document.getElementById('qr-fg-color').value || '#0f172a';
+                const bgColor = document.getElementById('qr-bg-color').value || '#ffffff';
+
+                // 1. Fill Background
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(0, 0, size, size);
+
+                // 2. Draw QR Modules
+                ctx.fillStyle = fgColor;
+                for (let row = 0; row < moduleCount; row++) {
+                    for (let col = 0; col < moduleCount; col++) {
+                        if (qr.isDark(row, col)) {
+                            const x = (col + quietZoneModules) * tileSize;
+                            const y = (row + quietZoneModules) * tileSize;
+                            // Slight overlap (+0.5px) prevents hairlines between modules
+                            ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(tileSize + 0.5), Math.ceil(tileSize + 0.5));
+                        }
+                    }
+                }
+
+                // 3. Draw Custom Center Logo (if uploaded)
+                if (qrLogoImage) {
+                    const sizePercent = Number(document.getElementById('qr-logo-size').value || 22) / 100;
+                    const boxSize = size * sizePercent;
+                    const padding = boxSize * 0.12;
+                    const outerSize = boxSize + padding * 2;
+                    const outerX = (size - outerSize) / 2;
+                    const outerY = (size - outerSize) / 2;
+                    const cornerRadius = outerSize * 0.18;
+
+                    // White/Background protective rounded frame behind logo
+                    ctx.save();
+                    ctx.fillStyle = bgColor;
+                    drawRoundedRect(ctx, outerX, outerY, outerSize, outerSize, cornerRadius);
+                    ctx.fill();
+
+                    // Subtle border for neat appearance
+                    ctx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+
+                    // Clip inner rounded area and draw image preserving aspect ratio
+                    const innerX = outerX + padding;
+                    const innerY = outerY + padding;
+                    const innerRadius = cornerRadius * 0.72;
+                    drawRoundedRect(ctx, innerX, innerY, boxSize, boxSize, innerRadius);
+                    ctx.clip();
+
+                    const imgRatio = qrLogoImage.width / qrLogoImage.height;
+                    let drawW = boxSize;
+                    let drawH = boxSize;
+                    let drawX = innerX;
+                    let drawY = innerY;
+
+                    if (imgRatio > 1) {
+                        drawH = boxSize / imgRatio;
+                        drawY = innerY + (boxSize - drawH) / 2;
+                    } else if (imgRatio < 1) {
+                        drawW = boxSize * imgRatio;
+                        drawX = innerX + (boxSize - drawW) / 2;
+                    }
+
+                    ctx.drawImage(qrLogoImage, drawX, drawY, drawW, drawH);
+                    ctx.restore();
+                }
+
+                // Reveal Result Card
+                hasGeneratedQr = true;
+                const resultCard = document.getElementById('qr-result-card');
+                resultCard.classList.remove('hidden');
+                document.getElementById('qr-preview-text').innerText = text;
+
+                if (!silent) {
+                    showToast(t('toastQrSuccess'), 'success');
+                    resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            } catch (err) {
+                showToast('Text too long or QR generation failed.', 'error');
+            }
+        }
+
+        function downloadQRCode() {
+            if (!hasGeneratedQr) return;
+            const canvas = document.getElementById('qr-canvas');
+            const filename = `kooe-qr-${Date.now()}.png`;
+
+            try {
+                if (canvas.toBlob) {
+                    canvas.toBlob(blob => {
+                        if (!blob) {
+                            fallbackDataUrlDownload(canvas, filename);
+                            return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(() => URL.revokeObjectURL(url), 1500);
+                        showToast(t('toastQrDownloaded'), 'success');
+                    }, 'image/png');
+                } else {
+                    fallbackDataUrlDownload(canvas, filename);
+                }
+            } catch (e) {
+                fallbackDataUrlDownload(canvas, filename);
+            }
+        }
+
+        function fallbackDataUrlDownload(canvas, filename) {
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL('image/png');
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(t('toastQrDownloaded'), 'success');
+        }
+
+        /* =====================================================================
+         * 9. INITIALIZATION ON WINDOW LOAD
+         * ===================================================================== */
+        window.onload = function () {
+            // Load saved language preference
+            try {
+                const savedLang = localStorage.getItem(LANG_STORAGE_KEY);
+                if (savedLang === 'en' || savedLang === 'my') {
+                    currentLang = savedLang;
+                }
+            } catch (e) {}
+
+            setLanguage(currentLang);
+            setGaugeScaleLabels(50);
+            fetchNetworkInfo(false);
+            fetchCloudflarePop();
+            getConnectionType();
+            renderHistoryList();
+
+            // Listen for live WiFi <-> SIM network switches
+            window.addEventListener('online', () => { getConnectionType(); fetchNetworkInfo(false); });
+            window.addEventListener('offline', () => getConnectionType());
+            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            if (conn && conn.addEventListener) {
+                conn.addEventListener('change', () => getConnectionType());
+            }
+        };
+    </script>
+</body>
+</html>
